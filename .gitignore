@@ -1,0 +1,15 @@
+# Bài mẫu tham khảo khóa trước (file nén nặng 48MB, không up lên repo nhóm)
+Dream-island-main.zip
+*.zip
+
+# Các bản xuất tạm PDF/Word tài liệu kế hoạch (đã có KE_HOACH_CHIA_VIEC.md)
+ke_hoach.pdf
+Ke_Hoach_Nang_Cap_Ramen_Street.pdf
+Ke_Hoach_Nang_Cap_Ramen_Street.docx
+ke_hoach_nang_cap_ramen_street.md
+
+# File rác hệ điều hành & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+node_modules/
