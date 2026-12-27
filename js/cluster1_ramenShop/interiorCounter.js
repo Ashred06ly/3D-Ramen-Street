@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCanvasTexture } from '../core/utils.js';
+import { createCanvasTexture, loadPBRTextureSet } from '../core/utils.js';
 
 // ============================================================================
 // 1. PROCEDURAL TEXTURES CHO NỘI THẤT QUẦY, TÔ RAMEN, RÈM NOREN & ĐÈN LỒNG
@@ -239,9 +239,16 @@ function getStoolSeatGeometry() {
   return sharedStoolSeatGeo;
 }
 
-function createStool(x, z, rotY = 0) {
+function createStool(x, z, rotY = 0, woodPBR = null) {
   const group = new THREE.Group();
-  const seatMat = new THREE.MeshStandardMaterial({ color: 0x87502b, roughness: 0.55 });
+  const seatMat = woodPBR
+    ? new THREE.MeshStandardMaterial({
+        ...woodPBR,
+        color: new THREE.Color(0xd6a67e),
+        normalScale: new THREE.Vector2(0.8, 0.8),
+        roughness: 0.72
+      })
+    : new THREE.MeshStandardMaterial({ color: 0x87502b, roughness: 0.55 });
   const legMat = new THREE.MeshStandardMaterial({ color: 0x5c341b, roughness: 0.78 });
 
   const seat = new THREE.Mesh(getStoolSeatGeometry(), seatMat);
@@ -429,10 +436,13 @@ export function createInteriorCounter() {
 
   const cx = -1.4;
 
-  // --- 1. Quầy bar gỗ phủ vecni bóng + mép bo tròn + ốp chân quầy + thanh gác chân inox ---
+  // --- 1. Quầy bar gỗ PBR phủ vecni bóng + mép bo tròn + ốp chân quầy + thanh gác chân inox ---
+  const counterWoodPBR = loadPBRTextureSet('./assets/textures/wood', 2, 1);
   const counterTopMat = new THREE.MeshStandardMaterial({
-    map: createCounterWoodTexture(),
-    roughness: 0.36,
+    ...counterWoodPBR,
+    color: new THREE.Color(0xe0b288),
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.55,
     metalness: 0.04
   });
   const counterBodyMat = new THREE.MeshStandardMaterial({
@@ -508,13 +518,13 @@ export function createInteriorCounter() {
   ];
   lanterns.forEach((l) => group.add(l));
 
-  // --- 6. 4 Ghế đẩu gỗ LatheGeometry xoay lệch góc tự nhiên ---
+  // --- 6. 4 Ghế đẩu gỗ LatheGeometry áp PBR gỗ, xoay lệch góc tự nhiên ---
   [
     [-2.75, -0.14, 0.18],
     [-1.75, -0.12, -0.25],
     [-0.78, -0.16, 0.4],
     [0.22, -0.12, -0.15]
-  ].forEach(([sx, sz, rotY]) => group.add(createStool(sx, sz, rotY)));
+  ].forEach(([sx, sz, rotY]) => group.add(createStool(sx, sz, rotY, counterWoodPBR)));
 
   return {
     group,

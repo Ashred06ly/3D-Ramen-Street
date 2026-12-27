@@ -5,9 +5,9 @@ import { loadGLBModels } from '../core/utils.js';
  * Chuẩn hóa 1 model GLB bất kỳ về gốc tọa độ chuẩn bằng THREE.Box3:
  *  - Tâm X, Z nằm đúng tại (0, 0)
  *  - Đáy thấp nhất (min.y) chạm khít y = 0
- *  - Scale đều theo chiều ngang mong muốn (targetWidth, đơn vị mét)
+ *  - Scale đều theo chiều ngang ('x') hoặc chiều cao ('y') mong muốn (đơn vị mét)
  */
-function normalizeGLBModel(rawScene, targetWidth) {
+function normalizeGLBModel(rawScene, targetSize, axis = 'x') {
   rawScene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(rawScene);
   const size = new THREE.Vector3();
@@ -15,7 +15,8 @@ function normalizeGLBModel(rawScene, targetWidth) {
   box.getSize(size);
   box.getCenter(center);
 
-  const scale = size.x > 0 ? targetWidth / size.x : 1.0;
+  const refDim = axis === 'y' ? size.y : size.x;
+  const scale = refDim > 0 ? targetSize / refDim : 1.0;
 
   const wrapper = new THREE.Group();
   rawScene.scale.setScalar(scale);
@@ -39,14 +40,17 @@ function normalizeGLBModel(rawScene, targetWidth) {
 /**
  * [CỤM 1 - NGƯỜI 1] Quản lý các model .glb tải từ mạng đặt trong/trên quán Ramen.
  *
- * Đã bật sẵn:
+ * Đã tích hợp sẵn:
  *  - assets/models/ramen.glb (load 1 lần, chuẩn hóa Box3 rồi clone thành 3 khay trên quầy)
+ *  - assets/models/lucky_cat_maneki_neko.glb (chuẩn hóa Box3 đặt góc trái quầy + hoạt ảnh vẫy tay!)
  *
  * Các slot mở rộng (chỉ cần tải .glb bỏ vào assets/models/ và bật enabled: true):
- *  - maneki_neko.glb, chef.glb, sake_set.glb, bonsai.glb
+ *  - chef.glb, sake_set.glb, bonsai.glb
  */
 export function loadShopModels(loader, parentGroup) {
   const animatedEntries = [];
+  let wavingArm = null;
+  let wavingArmBaseRotX = 0;
 
   // 1. Nạp 1 lần model khay tô Ramen chi tiết (ramen.glb) rồi clone thành 3 phần trên quầy
   const ramenPlacements = [
@@ -59,7 +63,7 @@ export function loadShopModels(loader, parentGroup) {
     './assets/models/ramen.glb',
     (gltf) => {
       // Khay gỗ rộng ~0.68m (tô ramen bên trong ~0.28m, chuẩn tỷ lệ mặt quầy sâu 0.82m)
-      const baseTray = normalizeGLBModel(gltf.scene, 0.68);
+      const baseTray = normalizeGLBModel(gltf.scene, 0.68, 'x');
 
       ramenPlacements.forEach(({ pos, rotY }, idx) => {
         const tray = idx === 0 ? baseTray : baseTray.clone(true);
@@ -75,24 +79,35 @@ export function loadShopModels(loader, parentGroup) {
     }
   );
 
-  // 2. Các model .glb bổ sung cho quán (bật enabled: true sau khi tải file vào assets/models/)
-  const configs = [
-    {
-      enabled: false,
-      name: 'ManekiNeko',
-      path: './assets/models/maneki_neko.glb',
-      pos: [-3.4, 1.32, -0.92],
-      rot: [0, 0.35, 0],
-      scale: [0.32, 0.32, 0.32],
-      onLoaded: (model, gltf) => {
-        let mixer = null;
-        if (gltf.animations && gltf.animations.length > 0) {
-          mixer = new THREE.AnimationMixer(model);
-          mixer.clipAction(gltf.animations[0]).play();
-        }
-        animatedEntries.push({ model, mixer, baseY: model.position.y, bob: 0.008 });
+  // 2. Nạp Mèo thần tài Maneki-neko (lucky_cat_maneki_neko.glb) đặt góc trái mặt quầy bar + vẫy tay!
+  loader.load(
+    './assets/models/lucky_cat_maneki_neko.glb',
+    (gltf) => {
+      const cat = normalizeGLBModel(gltf.scene, 0.36, 'y');
+      cat.name = 'LuckyCat_ManekiNeko';
+      cat.position.set(-3.36, 1.32, -0.9);
+      cat.rotation.y = 0.28; // Hướng nhẹ về phía khách & camera chính
+
+      // Tìm đúng khớp cánh tay phải đang giơ lên (4-RightArm) để tạo hoạt ảnh vẫy tay gọi khách
+      const armNode = gltf.scene.getObjectByName('4-RightArm');
+      if (armNode) {
+        wavingArm = armNode;
+        wavingArmBaseRotX = armNode.rotation.x;
       }
+
+      parentGroup.add(cat);
     },
+    undefined,
+    (error) => {
+      console.warn(
+        '[Cluster 1] Chưa tải được ./assets/models/lucky_cat_maneki_neko.glb:',
+        error?.message || error
+      );
+    }
+  );
+
+  // 3. Các model .glb bổ sung cho quán (bật enabled: true sau khi tải file vào assets/models/)
+  const configs = [
     {
       enabled: false,
       name: 'RamenChef',
@@ -113,7 +128,7 @@ export function loadShopModels(loader, parentGroup) {
       enabled: false,
       name: 'SakeSet',
       path: './assets/models/sake_set.glb',
-      pos: [0.68, 1.32, -0.95],
+      pos: [0.72, 1.32, -0.94],
       rot: [0, -0.25, 0],
       scale: [0.28, 0.28, 0.28]
     },
@@ -130,6 +145,11 @@ export function loadShopModels(loader, parentGroup) {
   loadGLBModels(loader, parentGroup, configs);
 
   function updateModels(time, delta) {
+    // Mèo thần tài vẫy tay gọi khách nhịp nhàng (nhún tới/lui quanh khớp vai X)
+    if (wavingArm) {
+      wavingArm.rotation.x = wavingArmBaseRotX + Math.sin(time * 3.8) * 0.26;
+    }
+
     animatedEntries.forEach((entry) => {
       if (entry.mixer) {
         entry.mixer.update(delta);

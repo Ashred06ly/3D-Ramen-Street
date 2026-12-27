@@ -5,10 +5,11 @@
 
 ## Danh sách file theo 3 cụm
 ### Cụm 1 (`js/cluster1_ramenShop/shopModels.js`)
-- `ramen.glb` ✅ *(đã tích hợp, tự động clone thành 3 khay trên quầy)*
-- `maneki_neko.glb` — Mèo thần tài đặt trên quầy (hoặc `chef.glb` đứng trong bếp)
-- `sake_set.glb` — Bộ bình rượu sake / lọ gia vị
-- `bonsai.glb` — Chậu bonsai mini trên ban công tầng 2
+- `ramen.glb` ✅ *(đã tích hợp, chuẩn hóa Box3 & clone thành 3 khay trên quầy)*
+- `lucky_cat_maneki_neko.glb` ✅ *(đã tích hợp trên góc trái quầy + hoạt ảnh vẫy tay gọi khách)*
+- `chef.glb` — Đầu bếp đứng trong hốc bếp *(tùy chọn)*
+- `sake_set.glb` — Bộ bình rượu sake / lọ gia vị *(tùy chọn)*
+- `bonsai.glb` — Chậu bonsai mini trên ban công tầng 2 *(tùy chọn)*
 
 ### Cụm 2 (`js/cluster2_streetProps/streetModels.js`)
 - `scooter_or_keitruck.glb` — Xe Honda Super Cub hoặc Kei-truck chạy trên đường

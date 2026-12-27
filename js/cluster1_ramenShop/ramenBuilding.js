@@ -5,7 +5,7 @@ import { createCanvasTexture, loadPBRTextureSet } from '../core/utils.js';
 // ============================================================================
 // CỜ BẬT TEXTURE PBR THẬT (sau khi tải ảnh từ Poly Haven / ambientCG vào assets/textures/)
 // ============================================================================
-const USE_WOOD_PBR_TEXTURE = false;
+const USE_WOOD_PBR_TEXTURE = true;
 const USE_ROOF_PBR_TEXTURE = false;
 
 // ============================================================================
@@ -443,8 +443,9 @@ export function createRamenBuilding() {
   const wallMat = USE_WOOD_PBR_TEXTURE
     ? new THREE.MeshStandardMaterial({
         ...loadPBRTextureSet('./assets/textures/wood', 3, 2),
-        roughness: 0.82,
-        metalness: 0.05
+        normalScale: new THREE.Vector2(1.25, 1.25),
+        roughness: 1.0,
+        metalness: 0.04
       })
     : new THREE.MeshStandardMaterial({
         map: createWoodSlatTexture(),
