@@ -23,6 +23,7 @@ export function createStreetCluster(scene, loader, envState) {
   function update(time, delta, state = envState) {
     // 1. Quạt cục nóng điều hòa quay liên tục
     props.acFans.forEach((fan, idx) => {
+      props.update(time, state);
       fan.rotation.z -= (0.06 + idx * 0.015) * (delta * 60);
     });
 
@@ -35,12 +36,8 @@ export function createStreetCluster(scene, loader, envState) {
     props.vmLight.intensity = 8.0 * nightBoost;
     props.vmDisplayMat.emissiveIntensity = 1.8 * nightBoost;
 
-    // 3. Độ bóng mặt đường thay đổi theo thanh trượt Độ ướt (wetness)
-    if ('shininess' in base.roadMat) {
-      base.roadMat.shininess = 25 + state.wetness * 140;
-    } else if ('roughness' in base.roadMat) {
-      base.roadMat.roughness = 0.85 - state.wetness * 0.72;
-    }
+    // 3. Cập nhật Custom GLSL Shader mặt đường ướt & vòng gợn mưa
+    base.update(time, state);
 
     // 4. Cập nhật phương tiện & mèo .glb
     updateStreetModels(time, delta);

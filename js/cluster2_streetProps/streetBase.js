@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { createCanvasTexture, loadPBRTextureSet } from '../core/utils.js';
 
-// Đổi thành true sau khi Người 2 tải bộ ảnh PBR vào assets/textures/asphalt/ và sidewalk/
+// Đổi thành true sau khi bạn tải ảnh PBR thật vào assets/textures/asphalt/ và sidewalk/
 const USE_ASPHALT_PBR = false;
 const USE_SIDEWALK_PBR = false;
 
+// 1. Texture gạch vỉa hè (dùng tạm khi chưa có ảnh PBR)
 function createTileTexture() {
   return createCanvasTexture(
     256,
@@ -30,18 +31,19 @@ function createTileTexture() {
   );
 }
 
+// 2. Texture nhựa đường nhiễu hạt (dùng tạm khi chưa có ảnh PBR)
 function createRoadTexture() {
   return createCanvasTexture(
     256,
     256,
     (ctx) => {
-      ctx.fillStyle = '#151822';
+      ctx.fillStyle = '#181c26';
       ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 1800; i++) {
+      for (let i = 0; i < 2400; i++) {
         const x = Math.random() * 256;
         const y = Math.random() * 256;
-        const v = 18 + Math.floor(Math.random() * 22);
-        ctx.fillStyle = `rgb(${v},${v + 2},${v + 8})`;
+        const v = 20 + Math.floor(Math.random() * 28);
+        ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
         ctx.fillRect(x, y, 2, 2);
       }
     },
@@ -50,19 +52,175 @@ function createRoadTexture() {
   );
 }
 
+// 3. CanvasTexture hoa văn nắp cống Nhật Bản (dùng làm Bump Map tạo độ nổi 3D)
+function createManholeBumpTexture() {
+  return createCanvasTexture(256, 256, (ctx, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.fillStyle = '#404040';
+    ctx.fillRect(0, 0, w, h);
+
+    // Các vòng tròn đồng tâm nổi
+    ctx.strokeStyle = '#e0e0e0';
+    ctx.lineWidth = 8;
+    [112, 84, 52, 22].forEach((r) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // Nan hoa hướng tâm đặc trưng nắp cống Nhật
+    ctx.lineWidth = 5;
+    for (let i = 0; i < 12; i++) {
+      const angle = (i * Math.PI * 2) / 12;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle) * 24, cy + Math.sin(angle) * 24);
+      ctx.lineTo(cx + Math.cos(angle) * 110, cy + Math.sin(angle) * 110);
+      ctx.stroke();
+    }
+  });
+}
+
+// 4. CanvasTexture cho gạch dẫn đường người khiếm thị (Tactile Paving - Nhật Bản)
+function createTactileBumpTexture() {
+  return createCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#303030';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ffffff';
+    // 4 thanh gờ nổi song song
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(10, 14 + i * 28, w - 20, 12);
+    }
+  });
+}
+
 /**
- * [CỤM 2 - NGƯỜI 2] Đế Diorama, Mặt đường nhựa ướt, Vỉa hè, Bó vỉa, Vạch kẻ đường & Nắp cống.
- *
- * TODO nâng cấp dành cho Người 2:
- *  1. Bật USE_ASPHALT_PBR & USE_SIDEWALK_PBR khi đã tải ảnh PBR vào assets/textures/.
- *  2. Tiêm Custom GLSL Shader (onBeforeCompile) lên roadMat để sinh vũng nước mưa (puddleMask)
- *     phản chiếu đèn Neon và vòng sóng gợn mưa (rain ripples) khi envState.rainStrength > 0.
- *  3. Thêm nắp cống gang (CylinderGeometry + bumpMap), vạch đi bộ zebra và gạch dẫn đường vàng Nhật.
+ * TIÊM CUSTOM GLSL SHADER VÀO MESHSTANDARDMATERIAL (PBR)
+ * Kỹ thuật: giữ nguyên toàn bộ hệ thống ánh sáng & bóng đổ PCFSoftShadowMap của Three.js,
+ * chỉ can thiệp vào roughness (tạo vũng nước gương) và normal (tạo vòng gợn mưa).
  */
+function applyWetRoadShader(material, uniforms) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uWetness = uniforms.uWetness;
+    shader.uniforms.uRainStrength = uniforms.uRainStrength;
+
+    // --- VERTEX SHADER: Truyền tọa độ thế giới (World Position) sang Fragment Shader ---
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vWorldPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+
+    // --- FRAGMENT SHADER: Sinh vũng nước bằng FBM Noise & vòng gợn mưa ---
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uTime;
+         uniform float uWetness;
+         uniform float uRainStrength;
+         varying vec3 vWorldPos;
+
+         // Hàm băm giả ngẫu nhiên 2D
+         float hash21(vec2 p) {
+           p = fract(p * vec2(123.34, 456.21));
+           p += dot(p, p + 45.32);
+           return fract(p.x * p.y);
+         }
+
+         // Value Noise 2D mượt
+         float valueNoise(vec2 p) {
+           vec2 i = floor(p);
+           vec2 f = fract(p);
+           vec2 u = f * f * (3.0 - 2.0 * f);
+           float a = hash21(i);
+           float b = hash21(i + vec2(1.0, 0.0));
+           float c = hash21(i + vec2(0.0, 1.0));
+           float d = hash21(i + vec2(1.0, 1.0));
+           return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+         }
+
+         // Fractional Brownian Motion (3 lớp nhiễu) tạo hình dáng vũng nước tự nhiên
+         float fbm(vec2 p) {
+           float v = 0.0;
+           float amp = 0.5;
+           for (int i = 0; i < 3; i++) {
+             v += amp * valueNoise(p);
+             p *= 2.05;
+             amp *= 0.5;
+           }
+           return v;
+         }
+
+         // Tính nhiễu loạn pháp tuyến cho vòng gợn mưa lan tỏa (Rain Ripples)
+         vec2 computeRainRipples(vec2 uv, float t) {
+           vec2 totalOffset = vec2(0.0);
+           for (int i = 0; i < 2; i++) {
+             float scale = (i == 0) ? 1.8 : 2.7;
+             vec2 cellUv = uv * scale;
+             vec2 cellId = floor(cellUv);
+             vec2 local = fract(cellUv) - 0.5;
+
+             float rnd = hash21(cellId + float(i) * 19.3);
+             float phase = fract(t * (0.85 + rnd * 0.4) + rnd);
+             float dist = length(local);
+
+             // Sóng tròn lan từ tâm ra ngoài và tắt dần theo thời gian
+             float ring = sin((dist - phase * 0.45) * 48.0) * exp(-dist * 7.0) * (1.0 - phase);
+             float mask = smoothstep(0.45, 0.05, dist);
+             vec2 dir = normalize(local + vec2(0.0001));
+             totalOffset += dir * ring * mask;
+           }
+           return totalOffset;
+         }`
+      )
+      // 1. Làm tối màu nhựa đường ở vùng ướt (hiệu ứng vật lý hấp thụ ánh sáng của nước)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float n = fbm(vWorldPos.xz * 0.42);
+         float puddleThreshold = 1.0 - uWetness * 0.85;
+         float puddleMask = smoothstep(puddleThreshold - 0.08, puddleThreshold + 0.08, n) * smoothstep(0.05, 0.25, uWetness);
+         diffuseColor.rgb *= mix(1.0, 0.52, uWetness * 0.45 + puddleMask * 0.45);`
+      )
+      // 2. Ép roughness xuống cực thấp (~0.04) tại vũng nước để phản chiếu đèn Neon sắc nét
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         float wetRoughness = mix(roughnessFactor, 0.28, uWetness * 0.7);
+         roughnessFactor = mix(wetRoughness, 0.04, puddleMask);`
+      )
+      // 3. Cộng thêm nhiễu loạn pháp tuyến (Normal Perturbation) tạo vòng gợn mưa khi bật Mưa
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         if (uRainStrength > 0.01 && puddleMask > 0.05) {
+           vec2 ripple = computeRainRipples(vWorldPos.xz, uTime);
+           normal = normalize(normal + vec3(ripple.x, ripple.y, 0.0) * 0.28 * uRainStrength * puddleMask);
+         }`
+      );
+  };
+}
+
 export function createStreetBase() {
   const group = new THREE.Group();
   group.name = 'StreetBase';
 
+  // Uniforms dùng chung để file index.js cập nhật mỗi khung hình
+  const roadUniforms = {
+    uTime: { value: 0 },
+    uWetness: { value: 0.5 },
+    uRainStrength: { value: 0.0 }
+  };
+
+  // 1. Đế cắt mặt đứng Diorama
   const slab = new THREE.Mesh(
     new THREE.BoxGeometry(16.6, 0.6, 13.6),
     new THREE.MeshLambertMaterial({ color: 0x0d1018 })
@@ -70,49 +228,122 @@ export function createStreetBase() {
   slab.position.y = -0.5;
   group.add(slab);
 
+  // 2. Mặt đường nhựa PBR + Custom GLSL Shader (Mặt trên nằm đúng y = 0.0)
   const roadMat = USE_ASPHALT_PBR
     ? new THREE.MeshStandardMaterial({
         ...loadPBRTextureSet('./assets/textures/asphalt', 4, 3),
-        roughness: 0.55,
-        metalness: 0.1
+        roughness: 0.82,
+        metalness: 0.12
       })
-    : new THREE.MeshPhongMaterial({
+    : new THREE.MeshStandardMaterial({
         map: createRoadTexture(),
-        specular: new THREE.Color(0x5d7299),
-        shininess: 85
+        roughness: 0.85,
+        metalness: 0.12
       });
+
+  applyWetRoadShader(roadMat, roadUniforms);
 
   const road = new THREE.Mesh(new THREE.BoxGeometry(16, 0.25, 13), roadMat);
   road.position.y = -0.125;
   road.receiveShadow = true;
   group.add(road);
 
+  // 3. Vỉa hè lát gạch (Mặt trên nằm đúng y = 0.28)
   const sidewalkMat = USE_SIDEWALK_PBR
     ? new THREE.MeshStandardMaterial({
         ...loadPBRTextureSet('./assets/textures/sidewalk', 8, 4),
         roughness: 0.85
       })
-    : new THREE.MeshLambertMaterial({ map: createTileTexture() });
+    : new THREE.MeshStandardMaterial({
+        map: createTileTexture(),
+        roughness: 0.88,
+        metalness: 0.05
+      });
 
   const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(16, 0.28, 7.2), sidewalkMat);
   sidewalk.position.set(0, 0.14, -2.9);
   sidewalk.receiveShadow = true;
   group.add(sidewalk);
 
+  // 4. Bó vỉa hè
   const curb = new THREE.Mesh(
     new THREE.BoxGeometry(16, 0.3, 0.25),
-    new THREE.MeshLambertMaterial({ color: 0x5a6070 })
+    new THREE.MeshStandardMaterial({ color: 0x5a6070, roughness: 0.8 })
   );
   curb.position.set(0, 0.15, 0.72);
   curb.receiveShadow = true;
   group.add(curb);
 
-  const stripeMat = new THREE.MeshLambertMaterial({ color: 0xd9dce3 });
-  for (let i = -6; i <= 6; i += 2.4) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 0.16), stripeMat);
-    stripe.position.set(i, 0.01, 3.8);
+  // 5. Gạch dẫn đường màu vàng cho người khiếm thị (Tactile Paving) dùng InstancedMesh
+  const tactileCount = 36;
+  const tactileGeo = new THREE.BoxGeometry(0.36, 0.014, 0.36);
+  const tactileMat = new THREE.MeshStandardMaterial({
+    color: 0xe6b800,
+    bumpMap: createTactileBumpTexture(),
+    bumpScale: 0.015,
+    roughness: 0.65
+  });
+  const tactileMesh = new THREE.InstancedMesh(tactileGeo, tactileMat, tactileCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < tactileCount; i++) {
+    dummy.position.set(-7.4 + i * 0.42, 0.287, 0.22);
+    dummy.updateMatrix();
+    tactileMesh.setMatrixAt(i, dummy.matrix);
+  }
+  tactileMesh.receiveShadow = true;
+  group.add(tactileMesh);
+
+  // 6. Vạch kẻ đứt quãng giữa đường
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce3, roughness: 0.7 });
+  for (let i = -3.6; i <= 6.2; i += 2.4) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.012, 0.16), stripeMat);
+    stripe.position.set(i, 0.006, 3.8);
+    stripe.receiveShadow = true;
     group.add(stripe);
   }
 
-  return { group, roadMat };
+  // 7. Vạch sang đường đi bộ (Zebra Crossing) bên trái cảnh
+  for (let i = 0; i < 6; i++) {
+    const zebra = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.012, 0.42), stripeMat);
+    zebra.position.set(-6.0, 0.006, 1.55 + i * 0.85);
+    zebra.receiveShadow = true;
+    group.add(zebra);
+  }
+
+  // 8. Nắp cống gang kiểu Nhật (CylinderGeometry + BumpMap)
+  const manhole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.45, 0.025, 24),
+    new THREE.MeshStandardMaterial({
+      color: 0x3a3f4a,
+      metalness: 0.72,
+      roughness: 0.52,
+      bumpMap: createManholeBumpTexture(),
+      bumpScale: 0.03
+    })
+  );
+  manhole.position.set(2.4, 0.012, 1.65);
+  manhole.receiveShadow = true;
+  group.add(manhole);
+
+  // 9. Khe rãnh thoát nước ven lề đường (2 cái)
+  const grateMat = new THREE.MeshStandardMaterial({
+    color: 0x252a34,
+    metalness: 0.75,
+    roughness: 0.45
+  });
+  [-2.2, 4.6].forEach((gx) => {
+    const grate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.018, 0.28), grateMat);
+    grate.position.set(gx, 0.009, 1.02);
+    grate.receiveShadow = true;
+    group.add(grate);
+  });
+
+  // Hàm cập nhật Shader mỗi khung hình từ envState
+  function update(time, state) {
+    roadUniforms.uTime.value = time;
+    roadUniforms.uWetness.value = state.wetness;
+    roadUniforms.uRainStrength.value = state.rainStrength;
+  }
+
+  return { group, roadMat, update };
 }
