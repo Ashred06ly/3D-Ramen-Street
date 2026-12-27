@@ -47,8 +47,10 @@ function applyWireframe(scene, enabled) {
 }
 
 export function createUiAndCamera(scene, camera, controls, envState, refs = {}) {
-  if (envState.isNight === undefined) envState.isNight = true;
-  if (envState.nightFactor === undefined) envState.nightFactor = envState.isNight ? 1.0 : 0.0;
+  if (envState.sunIntensity === undefined) envState.sunIntensity = 0.0;
+  if (envState.autoSunCycle === undefined) envState.autoSunCycle = false;
+  if (envState.sunCycleSpeed === undefined) envState.sunCycleSpeed = 0.08;
+  if (envState.sunPhaseLabel === undefined) envState.sunPhaseLabel = 'Đêm ánh trăng';
   if (envState.wetness === undefined) envState.wetness = 0.85;
   if (envState.windSpeed === undefined) envState.windSpeed = 0.65;
   if (envState.neonEnabled === undefined) envState.neonEnabled = true;
@@ -68,6 +70,11 @@ export function createUiAndCamera(scene, camera, controls, envState, refs = {}) 
     envState.nightEffect = isRain ? 'rain' : 'fireworks';
     envState.isRaining = isRain;
     envState.fireworksEnabled = !isRain;
+  }
+
+  function jumpToSun(val) {
+    envState.autoSunCycle = false;
+    envState.sunIntensity = val;
   }
 
   let isTransitioning = false;
@@ -140,8 +147,25 @@ export function createUiAndCamera(scene, camera, controls, envState, refs = {}) 
   const gui = new GUI({ title: 'Ramen Street — Điều khiển' });
   gui.domElement.style.zIndex = '20';
 
-  const envFolder = gui.addFolder('Bầu trời & Thời tiết');
-  envFolder.add(envState, 'isNight').name('Ban đêm (Tắt = Hoàng hôn)');
+  const envFolder = gui.addFolder('Ánh sáng Mặt trời & Thời tiết');
+  envFolder
+    .add(envState, 'sunIntensity', 0.0, 1.0, 0.01)
+    .name('Cường độ mặt trời')
+    .listen()
+    .onChange(() => {
+      envState.autoSunCycle = false;
+    });
+  envFolder.add(envState, 'sunPhaseLabel').name('Giai đoạn').listen().disable();
+  envFolder.add(envState, 'autoSunCycle').name('Tự chuyển Đêm ↔ Sáng').listen();
+  envFolder.add(envState, 'sunCycleSpeed', 0.02, 0.25, 0.01).name('Tốc độ chuyển nắng');
+
+  const sunPresets = envFolder.addFolder('Mốc ánh sáng nhanh');
+  sunPresets.add({ fn: () => jumpToSun(0.0) }, 'fn').name('Đêm ánh trăng (0%)');
+  sunPresets.add({ fn: () => jumpToSun(0.32) }, 'fn').name('Rạng đông (32%)');
+  sunPresets.add({ fn: () => jumpToSun(0.58) }, 'fn').name('Bình minh (58%)');
+  sunPresets.add({ fn: () => jumpToSun(1.0) }, 'fn').name('Ban ngày sáng (100%)');
+  sunPresets.close();
+
   envFolder
     .add(envState, 'nightEffect', {
       'Pháo hoa (Không mưa)': 'fireworks',
