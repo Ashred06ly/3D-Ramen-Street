@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { createCanvasTexture, loadPBRTextureSet } from '../core/utils.js';
 
-// Đổi thành true sau khi bạn tải ảnh PBR thật vào assets/textures/asphalt/ và sidewalk/
-const USE_ASPHALT_PBR = false;
+// Bật/tắt ảnh PBR thật trong assets/textures/road/, manhole/ và sidewalk/
+const USE_ROAD_PBR = true;
+const USE_MANHOLE_PBR = true;
 const USE_SIDEWALK_PBR = false;
 
 // 1. Texture gạch vỉa hè (dùng tạm khi chưa có ảnh PBR)
@@ -220,35 +221,60 @@ export function createStreetBase() {
     uRainStrength: { value: 0.0 }
   };
 
-  // 1. Đế cắt mặt đứng Diorama mở rộng (34 x 29) ôm trọn toàn bộ 13 tòa nhà nền & 7 cây Sakura
+  // 1. Đế cắt mặt đứng Diorama (34 x 28, z ∈ [-21.25, +6.75]) cân xứng hai làn đường
   const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(34.8, 0.7, 29.8),
+    new THREE.BoxGeometry(34.8, 0.7, 28.8),
     new THREE.MeshLambertMaterial({ color: 0x0d1018 })
   );
-  slab.position.set(0, -0.55, -6.7);
+  slab.position.set(0, -0.55, -7.25);
   group.add(slab);
 
-  // 2. Mặt đường nhựa PBR + Custom GLSL Shader (Mặt trên nằm đúng y = 0.0, z ∈ [-21.2, +7.8])
-  const roadMat = USE_ASPHALT_PBR
-    ? new THREE.MeshStandardMaterial({
-        ...loadPBRTextureSet('./assets/textures/asphalt', 8, 7),
-        roughness: 0.82,
-        metalness: 0.12
-      })
-    : new THREE.MeshStandardMaterial({
-        map: createRoadTexture(),
-        roughness: 0.85,
-        metalness: 0.12
-      });
+  // 2. Nền đỡ dưới vỉa hè (z ∈ [-21.25, +0.85]) + Mặt đường nhựa 2 làn PBR + Custom GLSL Shader (z ∈ [0.85, 6.75])
+  const roadEdgeMat = new THREE.MeshStandardMaterial({
+    color: 0x1b1f29,
+    roughness: 0.9,
+    metalness: 0.08
+  });
+
+  const sidewalkBase = new THREE.Mesh(new THREE.BoxGeometry(34, 0.25, 22.1), roadEdgeMat);
+  sidewalkBase.position.set(0, -0.125, -10.2);
+  sidewalkBase.receiveShadow = true;
+  group.add(sidewalkBase);
+
+  let roadMat;
+  if (USE_ROAD_PBR) {
+    const roadTextures = loadPBRTextureSet('./assets/textures/road', 1, 5);
+    Object.values(roadTextures).forEach((tex) => {
+      tex.anisotropy = 8;
+    });
+    roadMat = new THREE.MeshStandardMaterial({
+      ...roadTextures,
+      color: 0xd8dce4,
+      roughness: 0.92,
+      metalness: 0.08,
+      normalScale: new THREE.Vector2(1.1, 1.1)
+    });
+  } else {
+    roadMat = new THREE.MeshStandardMaterial({
+      map: createRoadTexture(),
+      roughness: 0.85,
+      metalness: 0.12
+    });
+  }
 
   applyWetRoadShader(roadMat, roadUniforms);
 
-  const road = new THREE.Mesh(new THREE.BoxGeometry(34, 0.25, 29), roadMat);
-  road.position.set(0, -0.125, -6.7);
+  // Xoay 90° quanh trục Y để 2 làn đường + vạch vàng trên texture chạy dọc theo trục X (x ∈ [-17, 17], z ∈ [0.85, 6.75])
+  const road = new THREE.Mesh(
+    new THREE.BoxGeometry(5.9, 0.25, 34),
+    [roadEdgeMat, roadEdgeMat, roadMat, roadEdgeMat, roadEdgeMat, roadEdgeMat]
+  );
+  road.rotation.y = Math.PI / 2;
+  road.position.set(0, -0.125, 3.8);
   road.receiveShadow = true;
   group.add(road);
 
-  // 3. Vỉa hè lát gạch (Mặt trên nằm đúng y = 0.28, kéo sâu ra sau đỡ toàn bộ nhà nền z ∈ [-21.2, +0.7])
+  // 3. Vỉa hè lát gạch (Mặt trên y = 0.28, kéo sâu ra sau đỡ trọn nhà nền z ∈ [-21.25, +0.7])
   const sidewalkMat = USE_SIDEWALK_PBR
     ? new THREE.MeshStandardMaterial({
         ...loadPBRTextureSet('./assets/textures/sidewalk', 17, 12),
@@ -260,8 +286,8 @@ export function createStreetBase() {
         metalness: 0.05
       });
 
-  const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(34, 0.28, 21.9), sidewalkMat);
-  sidewalk.position.set(0, 0.14, -10.25);
+  const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(34, 0.28, 21.95), sidewalkMat);
+  sidewalk.position.set(0, 0.14, -10.275);
   sidewalk.receiveShadow = true;
   group.add(sidewalk);
 
@@ -274,8 +300,8 @@ export function createStreetBase() {
   curb.receiveShadow = true;
   group.add(curb);
 
-  // 5. Gạch dẫn đường màu vàng cho người khiếm thị (Tactile Paving) dùng InstancedMesh
-  const tactileCount = 48;
+  // 5. Gạch dẫn đường màu vàng cho người khiếm thị (Tactile Paving) chạy thông 2 đầu phố
+  const tactileCount = 78;
   const tactileGeo = new THREE.BoxGeometry(0.36, 0.014, 0.36);
   const tactileMat = new THREE.MeshStandardMaterial({
     color: 0xe6b800,
@@ -286,41 +312,67 @@ export function createStreetBase() {
   const tactileMesh = new THREE.InstancedMesh(tactileGeo, tactileMat, tactileCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < tactileCount; i++) {
-    dummy.position.set(-9.9 + i * 0.42, 0.287, 0.22);
+    dummy.position.set(-16.17 + i * 0.42, 0.287, 0.22);
     dummy.updateMatrix();
     tactileMesh.setMatrixAt(i, dummy.matrix);
   }
   tactileMesh.receiveShadow = true;
   group.add(tactileMesh);
 
-  // 6. Vạch kẻ đứt quãng giữa đường (trải gọn giữa 2 tòa nhà góc phố x ∈ [-10, +10])
+  // 6. Vạch kẻ đường: khi chưa dùng texture PBR đường thì tự vẽ vạch đứt quãng giữa đường
   const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce3, roughness: 0.7 });
-  const stripeXs = [-8.8, -3.6, -1.2, 1.2, 3.6, 6.0, 8.4];
-  stripeXs.forEach((sx) => {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.012, 0.16), stripeMat);
-    stripe.position.set(sx, 0.006, 3.8);
-    stripe.receiveShadow = true;
-    group.add(stripe);
-  });
+  if (!USE_ROAD_PBR) {
+    for (let sx = -15.6; sx <= 15.6; sx += 2.4) {
+      if (sx > -7.5 && sx < -4.5) continue;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.012, 0.16), stripeMat);
+      stripe.position.set(sx, 0.006, 3.8);
+      stripe.receiveShadow = true;
+      group.add(stripe);
+    }
+  }
 
-  // 7. Vạch sang đường đi bộ (Zebra Crossing) bên trái cảnh
+  // 7. Vạch sang đường đi bộ (Zebra Crossing) căn chính giữa lòng đường z ∈ [0.85, 6.75]
   for (let i = 0; i < 6; i++) {
     const zebra = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.012, 0.42), stripeMat);
-    zebra.position.set(-6.0, 0.006, 1.55 + i * 0.85);
+    zebra.position.set(-6.0, 0.006, 1.65 + i * 0.86);
     zebra.receiveShadow = true;
     group.add(zebra);
   }
 
-  // 8. Nắp cống gang kiểu Nhật (CylinderGeometry + BumpMap)
-  const manhole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.45, 0.45, 0.025, 24),
-    new THREE.MeshStandardMaterial({
+  // 8. Nắp cống gang (CylinderGeometry + bộ PBR texture manhole/ hoặc BumpMap dự phòng)
+  const manholeRimMat = new THREE.MeshStandardMaterial({
+    color: 0x3a3836,
+    metalness: 0.6,
+    roughness: 0.65
+  });
+  let manholeTopMat;
+  if (USE_MANHOLE_PBR) {
+    // Thu nhẹ UV về [0.0675, 0.9325] để cắt bỏ viền nền quanh ảnh chụp nắp cống
+    const manholeTextures = loadPBRTextureSet('./assets/textures/manhole', 0.865, 0.865);
+    Object.values(manholeTextures).forEach((tex) => {
+      tex.center.set(0.5, 0.5);
+      tex.anisotropy = 8;
+    });
+    manholeTopMat = new THREE.MeshStandardMaterial({
+      ...manholeTextures,
+      color: 0xd4d8de,
+      metalness: 0.45,
+      roughness: 0.92,
+      normalScale: new THREE.Vector2(1.4, 1.4)
+    });
+  } else {
+    manholeTopMat = new THREE.MeshStandardMaterial({
       color: 0x3a3f4a,
       metalness: 0.72,
       roughness: 0.52,
       bumpMap: createManholeBumpTexture(),
       bumpScale: 0.03
-    })
+    });
+  }
+
+  const manhole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.45, 0.025, 36),
+    [manholeRimMat, manholeTopMat, manholeRimMat]
   );
   manhole.position.set(2.4, 0.012, 1.65);
   manhole.receiveShadow = true;

@@ -599,9 +599,7 @@ export function createFloraAndBg(scene, loader) {
     { x: -1.5, z: -17.5, w: 7.0, h: 16.5, d: 5.2, sloped: false },
     { x: 8.5, z: -17.2, w: 6.8, h: 14.5, d: 5.0, sloped: false },
     { x: -12.2, z: -4.8, w: 4.2, h: 7.8, d: 5.6, sloped: true },
-    { x: -12.6, z: 1.5, w: 4.4, h: 6.4, d: 4.8, sloped: false },
-    { x: 12.2, z: -4.5, w: 4.4, h: 8.6, d: 5.4, sloped: true },
-    { x: 12.6, z: 1.8, w: 4.2, h: 6.8, d: 4.6, sloped: false }
+    { x: 12.2, z: -4.5, w: 4.4, h: 8.6, d: 5.4, sloped: true }
   ];
 
   const winRng = createRng(909);
