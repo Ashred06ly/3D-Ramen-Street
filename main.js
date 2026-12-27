@@ -46,7 +46,7 @@ controls.dampingFactor = 0.06;
 controls.target.set(0, 2.2, 0);
 controls.maxPolarAngle = Math.PI / 2 - 0.04;
 controls.minDistance = 1.4;
-controls.maxDistance = 30;
+controls.maxDistance = 45;
 
 const gltfLoader = new GLTFLoader();
 const clock = new THREE.Clock();

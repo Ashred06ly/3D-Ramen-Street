@@ -26,8 +26,8 @@ function createTileTexture() {
         ctx.stroke();
       }
     },
-    8,
-    4
+    17,
+    12
   );
 }
 
@@ -47,8 +47,8 @@ function createRoadTexture() {
         ctx.fillRect(x, y, 2, 2);
       }
     },
-    4,
-    3
+    8,
+    7
   );
 }
 
@@ -220,18 +220,18 @@ export function createStreetBase() {
     uRainStrength: { value: 0.0 }
   };
 
-  // 1. Đế cắt mặt đứng Diorama
+  // 1. Đế cắt mặt đứng Diorama mở rộng (34 x 29) ôm trọn toàn bộ 13 tòa nhà nền & 7 cây Sakura
   const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(16.6, 0.6, 13.6),
+    new THREE.BoxGeometry(34.8, 0.7, 29.8),
     new THREE.MeshLambertMaterial({ color: 0x0d1018 })
   );
-  slab.position.y = -0.5;
+  slab.position.set(0, -0.55, -6.7);
   group.add(slab);
 
-  // 2. Mặt đường nhựa PBR + Custom GLSL Shader (Mặt trên nằm đúng y = 0.0)
+  // 2. Mặt đường nhựa PBR + Custom GLSL Shader (Mặt trên nằm đúng y = 0.0, z ∈ [-21.2, +7.8])
   const roadMat = USE_ASPHALT_PBR
     ? new THREE.MeshStandardMaterial({
-        ...loadPBRTextureSet('./assets/textures/asphalt', 4, 3),
+        ...loadPBRTextureSet('./assets/textures/asphalt', 8, 7),
         roughness: 0.82,
         metalness: 0.12
       })
@@ -243,15 +243,15 @@ export function createStreetBase() {
 
   applyWetRoadShader(roadMat, roadUniforms);
 
-  const road = new THREE.Mesh(new THREE.BoxGeometry(16, 0.25, 13), roadMat);
-  road.position.y = -0.125;
+  const road = new THREE.Mesh(new THREE.BoxGeometry(34, 0.25, 29), roadMat);
+  road.position.set(0, -0.125, -6.7);
   road.receiveShadow = true;
   group.add(road);
 
-  // 3. Vỉa hè lát gạch (Mặt trên nằm đúng y = 0.28)
+  // 3. Vỉa hè lát gạch (Mặt trên nằm đúng y = 0.28, kéo sâu ra sau đỡ toàn bộ nhà nền z ∈ [-21.2, +0.7])
   const sidewalkMat = USE_SIDEWALK_PBR
     ? new THREE.MeshStandardMaterial({
-        ...loadPBRTextureSet('./assets/textures/sidewalk', 8, 4),
+        ...loadPBRTextureSet('./assets/textures/sidewalk', 17, 12),
         roughness: 0.85
       })
     : new THREE.MeshStandardMaterial({
@@ -260,14 +260,14 @@ export function createStreetBase() {
         metalness: 0.05
       });
 
-  const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(16, 0.28, 7.2), sidewalkMat);
-  sidewalk.position.set(0, 0.14, -2.9);
+  const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(34, 0.28, 21.9), sidewalkMat);
+  sidewalk.position.set(0, 0.14, -10.25);
   sidewalk.receiveShadow = true;
   group.add(sidewalk);
 
-  // 4. Bó vỉa hè
+  // 4. Bó vỉa hè chạy suốt mặt tiền phố
   const curb = new THREE.Mesh(
-    new THREE.BoxGeometry(16, 0.3, 0.25),
+    new THREE.BoxGeometry(34, 0.3, 0.25),
     new THREE.MeshStandardMaterial({ color: 0x5a6070, roughness: 0.8 })
   );
   curb.position.set(0, 0.15, 0.72);
@@ -275,7 +275,7 @@ export function createStreetBase() {
   group.add(curb);
 
   // 5. Gạch dẫn đường màu vàng cho người khiếm thị (Tactile Paving) dùng InstancedMesh
-  const tactileCount = 36;
+  const tactileCount = 48;
   const tactileGeo = new THREE.BoxGeometry(0.36, 0.014, 0.36);
   const tactileMat = new THREE.MeshStandardMaterial({
     color: 0xe6b800,
@@ -286,21 +286,22 @@ export function createStreetBase() {
   const tactileMesh = new THREE.InstancedMesh(tactileGeo, tactileMat, tactileCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < tactileCount; i++) {
-    dummy.position.set(-7.4 + i * 0.42, 0.287, 0.22);
+    dummy.position.set(-9.9 + i * 0.42, 0.287, 0.22);
     dummy.updateMatrix();
     tactileMesh.setMatrixAt(i, dummy.matrix);
   }
   tactileMesh.receiveShadow = true;
   group.add(tactileMesh);
 
-  // 6. Vạch kẻ đứt quãng giữa đường
+  // 6. Vạch kẻ đứt quãng giữa đường (trải gọn giữa 2 tòa nhà góc phố x ∈ [-10, +10])
   const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce3, roughness: 0.7 });
-  for (let i = -3.6; i <= 6.2; i += 2.4) {
+  const stripeXs = [-8.8, -3.6, -1.2, 1.2, 3.6, 6.0, 8.4];
+  stripeXs.forEach((sx) => {
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.012, 0.16), stripeMat);
-    stripe.position.set(i, 0.006, 3.8);
+    stripe.position.set(sx, 0.006, 3.8);
     stripe.receiveShadow = true;
     group.add(stripe);
-  }
+  });
 
   // 7. Vạch sang đường đi bộ (Zebra Crossing) bên trái cảnh
   for (let i = 0; i < 6; i++) {
