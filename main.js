@@ -17,7 +17,7 @@ import { createEnvironmentCluster } from './js/cluster3_envVfxUi/index.js';
 // ============================================================================
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 150);
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 800);
 camera.position.set(11, 7.5, 13);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -65,6 +65,7 @@ const cluster3 = createEnvironmentCluster({
   scene,
   loader: gltfLoader,
   camera,
+  renderer,
   bloomPass,
   controls,
   envState,

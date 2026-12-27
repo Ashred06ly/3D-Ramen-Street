@@ -624,8 +624,10 @@ export function createUrbanProps() {
   group.name = 'UrbanProps';
 
   const vm = createVendingMachine(3.3, -1.8);
-  const ac1 = createACUnit(1.9, 1.45, -2.7, true);
-  const ac2 = createACUnit(1.9, 3.15, -2.7, false);
+  const ac1 = createACUnit(1.72, 1.45, -2.7, true);
+  ac1.group.rotation.y = Math.PI / 2;
+  const ac2 = createACUnit(1.72, 3.15, -2.7, false);
+  ac2.group.rotation.y = Math.PI / 2;
   const utilityPole = createUtilityPole(-6.2, 0.1);
   const lamp = createStreetLamp(5.8, 0.2);
   const wires = createPowerLines();

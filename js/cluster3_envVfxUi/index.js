@@ -26,6 +26,7 @@ export function createEnvironmentCluster({
   const sky = createLightingAndSky(scene, renderer);
   const flora = createFloraAndBg(scene, loader);
   const vfx = createVfxShaders(scene, refs);
+  refs.triggerGrandSalvo = vfx.triggerGrandSalvo;
   const ui = createUiAndCamera(scene, camera, controls, envState, refs);
 
   // Theo dõi trường hợp main.js chưa tự nội suy nightFactor / rainStrength

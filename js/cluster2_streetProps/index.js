@@ -21,9 +21,9 @@ export function createStreetCluster(scene, loader, envState) {
   scene.add(group);
 
   function update(time, delta, state = envState) {
-    // 1. Quạt cục nóng điều hòa quay liên tục
+    // 1. Quạt cục nóng điều hòa quay liên tục & rung AC / LED / dây điện
+    props.update(time, state);
     props.acFans.forEach((fan, idx) => {
-      props.update(time, state);
       fan.rotation.z -= (0.06 + idx * 0.015) * (delta * 60);
     });
 

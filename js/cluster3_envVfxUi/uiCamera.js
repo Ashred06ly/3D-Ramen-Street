@@ -170,7 +170,15 @@ export function createUiAndCamera(scene, camera, controls, envState, refs = {}) 
     });
 
   const viewFolder = gui.addFolder('Camera & Kiểm tra');
-  viewFolder.add(envState, 'autoRotate').name('Tự xoay Camera');
+  viewFolder
+    .add(envState, 'autoRotate')
+    .name('Tự xoay Camera')
+    .onChange((val) => {
+      if (controls) {
+        controls.autoRotate = val;
+        controls.autoRotateSpeed = 0.8;
+      }
+    });
   viewFolder
     .add(envState, 'wireframe')
     .name('Lưới Wireframe')

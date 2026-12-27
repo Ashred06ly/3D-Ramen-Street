@@ -4,7 +4,7 @@ import { loadGLBModels } from '../core/utils.js';
 /**
  * Chuẩn hóa kích thước, bật đầy đủ shadow & đưa đáy model chạm đúng y = 0 cục bộ bằng THREE.Box3
  */
-function normalizeModelToHeight(model, targetHeight) {
+function normalizeModelToHeight(model, targetHeight, targetPos = [0, 0, 0]) {
   model.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true;
@@ -12,6 +12,7 @@ function normalizeModelToHeight(model, targetHeight) {
     }
   });
 
+  model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   const size = new THREE.Vector3();
   box.getSize(size);
@@ -21,13 +22,14 @@ function normalizeModelToHeight(model, targetHeight) {
     model.scale.multiplyScalar(scaleFactor);
   }
 
+  model.updateMatrixWorld(true);
   const scaledBox = new THREE.Box3().setFromObject(model);
   const scaledCenter = new THREE.Vector3();
   scaledBox.getCenter(scaledCenter);
 
-  model.position.x -= scaledCenter.x;
-  model.position.z -= scaledCenter.z;
-  model.position.y -= scaledBox.min.y;
+  model.position.x += targetPos[0] - scaledCenter.x;
+  model.position.y += targetPos[1] - scaledBox.min.y;
+  model.position.z += targetPos[2] - scaledCenter.z;
 }
 
 /**
@@ -76,7 +78,8 @@ export function loadStreetModels(loader, parentGroup) {
   let catBaseScaleY = 1.0;
   let catMixer = null;
 
-  const CAT_STOOL_POS = [0.05, 0.96, -0.15];
+  // Đặt mèo khít trên mặt ghế đẩu #4 của Cụm 1 (x = 0.22, z = -0.12, mặt ghế y = 1.04)
+  const CAT_STOOL_POS = [0.22, 1.04, -0.12];
 
   const configs = [
     {
@@ -89,8 +92,8 @@ export function loadStreetModels(loader, parentGroup) {
       castShadow: true,
       receiveShadow: true,
       onLoaded: (model) => {
-        normalizeModelToHeight(model, 1.15);
         model.rotation.z = 0.07;
+        normalizeModelToHeight(model, 1.15, [0, 0, 0]);
         motorbikeContainer.add(model);
       }
     },
@@ -98,14 +101,13 @@ export function loadStreetModels(loader, parentGroup) {
       enabled: true,
       name: 'JapaneseBicycle',
       path: './assets/models/japanese_bicycle.glb',
-      pos: [1.85, 0.28, -1.1],
+      pos: [1.95, 0.28, -1.2],
       rot: [0, -0.45, 0.12],
       scale: [1, 1, 1],
       castShadow: true,
       receiveShadow: true,
       onLoaded: (model) => {
-        normalizeModelToHeight(model, 1.05);
-        model.position.set(1.85, 0.28, -1.1);
+        normalizeModelToHeight(model, 1.05, [1.95, 0.28, -1.2]);
       }
     },
     {
@@ -118,8 +120,7 @@ export function loadStreetModels(loader, parentGroup) {
       castShadow: true,
       receiveShadow: true,
       onLoaded: (model, gltf) => {
-        normalizeModelToHeight(model, 0.38);
-        model.position.set(...CAT_STOOL_POS);
+        normalizeModelToHeight(model, 0.38, CAT_STOOL_POS);
         strayCat = model;
         catBaseScaleY = model.scale.y;
         if (gltf.animations && gltf.animations.length > 0) {
@@ -138,8 +139,7 @@ export function loadStreetModels(loader, parentGroup) {
       castShadow: true,
       receiveShadow: true,
       onLoaded: (model) => {
-        normalizeModelToHeight(model, 0.65);
-        model.position.set(4.85, 0.28, -0.85);
+        normalizeModelToHeight(model, 0.65, [4.85, 0.28, -0.85]);
       }
     }
   ];

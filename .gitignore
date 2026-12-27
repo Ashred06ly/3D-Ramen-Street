@@ -1,6 +1,8 @@
-# Bài mẫu tham khảo khóa trước (file nén nặng 48MB, không up lên repo nhóm)
+# Bài mẫu tham khảo khóa trước & slide môn học (không up lên repo nhóm)
 Dream-island-main.zip
 *.zip
+Slides/
+Project Dream Island.pdf
 
 # Các bản xuất tạm PDF/Word tài liệu kế hoạch (đã có KE_HOACH_CHIA_VIEC.md)
 ke_hoach.pdf
