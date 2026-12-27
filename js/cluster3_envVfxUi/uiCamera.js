@@ -1,81 +1,204 @@
 import * as THREE from 'three';
-import GUI from 'https://cdn.jsdelivr.net/npm/lil-gui@0.19/+esm';
-import { setSceneWireframe } from '../core/utils.js';
+import GUI from 'https://cdn.jsdelivr.net/npm/lil-gui@0.19.2/dist/lil-gui.esm.min.js';
 
-/**
- * [CỤM 3 - NGƯỜI 3] Bảng điều khiển lil-gui (giống Dream-island/js/gui.js)
- * + hệ thống chuyển góc máy Camera mượt (Lerp).
- */
-export function createUICamera({ scene, camera, controls, bloomPass, envState }) {
-  let camTargetPos = null;
-  let camLookAt = null;
-
-  function moveCameraTo(px, py, pz, tx, ty, tz) {
-    camTargetPos = new THREE.Vector3(px, py, pz);
-    camLookAt = new THREE.Vector3(tx, ty, tz);
+const CAMERA_PRESETS = [
+  {
+    name: '1. Toàn cảnh',
+    pos: [10.6, 5.6, 11.8],
+    target: [-0.6, 2.0, -1.4]
+  },
+  {
+    name: '2. Quán Ramen',
+    pos: [-1.1, 2.35, 3.6],
+    target: [-1.35, 1.75, -2.5]
+  },
+  {
+    name: '3. Cây Sakura',
+    pos: [-9.2, 3.3, 4.6],
+    target: [-4.4, 2.5, -2.2]
+  },
+  {
+    name: '4. Góc phố & Máy bán nước',
+    pos: [7.6, 2.4, 3.9],
+    target: [3.2, 1.5, -1.6]
+  },
+  {
+    name: '5. Mặt đường ướt',
+    pos: [8.5, 1.15, 4.6],
+    target: [-1.8, 1.4, -1.0]
+  },
+  {
+    name: '6. Góc cao Diorama',
+    pos: [11.8, 12.2, 11.8],
+    target: [-0.5, 1.0, -1.0]
   }
+];
 
-  // Gắn sự kiện cho các nút Camera Preset trên thanh UI HTML
-  document.querySelectorAll('#ui button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const [px, py, pz, tx, ty, tz] = btn.dataset.cam.split(',').map(Number);
-      moveCameraTo(px, py, pz, tx, ty, tz);
+function applyWireframe(scene, enabled) {
+  scene.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    mats.forEach((m) => {
+      if (m && 'wireframe' in m && !m.isShaderMaterial) {
+        m.wireframe = enabled;
+      }
     });
   });
+}
 
-  // Bảng điều khiển lil-gui cho giảng viên tương tác trực tiếp khi chấm bài
+export function createUiAndCamera(scene, camera, controls, envState, refs = {}) {
+  if (envState.isNight === undefined) envState.isNight = true;
+  if (envState.nightFactor === undefined) envState.nightFactor = envState.isNight ? 1.0 : 0.0;
+  if (envState.wetness === undefined) envState.wetness = 0.85;
+  if (envState.windSpeed === undefined) envState.windSpeed = 0.65;
+  if (envState.neonEnabled === undefined) envState.neonEnabled = true;
+  if (envState.streetLightEnabled === undefined) envState.streetLightEnabled = true;
+  if (envState.bloomStrength === undefined) envState.bloomStrength = 0.55;
+  if (envState.wireframe === undefined) envState.wireframe = false;
+  if (envState.autoRotate === undefined) envState.autoRotate = false;
+
+  // Mặc định mở trang ở chế độ Pháo hoa ban đêm (không mưa)
+  envState.nightEffect = 'fireworks';
+  envState.isRaining = false;
+  envState.rainStrength = 0.0;
+  envState.fireworksEnabled = true;
+
+  function applyNightEffect(mode) {
+    const isRain = mode === 'rain';
+    envState.nightEffect = isRain ? 'rain' : 'fireworks';
+    envState.isRaining = isRain;
+    envState.fireworksEnabled = !isRain;
+  }
+
+  let isTransitioning = false;
+  const targetCamPos = new THREE.Vector3();
+  const targetLookAt = new THREE.Vector3();
+  let activePresetIdx = 0;
+
+  if (controls) {
+    controls.addEventListener('start', () => {
+      isTransitioning = false;
+    });
+  }
+
+  let cameraBar = document.getElementById('camera-bar');
+  if (!cameraBar) {
+    cameraBar = document.createElement('div');
+    cameraBar.id = 'camera-bar';
+    Object.assign(cameraBar.style, {
+      position: 'fixed',
+      bottom: '16px',
+      left: '50%',
+      transform: 'translateX(-50%)',
+      display: 'flex',
+      gap: '6px',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      zIndex: '10',
+      padding: '6px',
+      borderRadius: '12px',
+      background: 'rgba(10, 14, 26, 0.65)',
+      backdropFilter: 'blur(10px)',
+      border: '1px solid rgba(255,255,255,0.12)'
+    });
+    document.body.appendChild(cameraBar);
+  }
+  cameraBar.innerHTML = '';
+
+  const buttons = [];
+
+  function goToPreset(index) {
+    const preset = CAMERA_PRESETS[index];
+    if (!preset) return;
+    activePresetIdx = index;
+    targetCamPos.set(...preset.pos);
+    targetLookAt.set(...preset.target);
+    isTransitioning = true;
+
+    buttons.forEach((btn, idx) => {
+      btn.classList.toggle('active', idx === activePresetIdx);
+    });
+  }
+
+  CAMERA_PRESETS.forEach((preset, idx) => {
+    const btn = document.createElement('button');
+    btn.textContent = preset.name;
+    if (idx === 0) btn.classList.add('active');
+    btn.addEventListener('click', () => goToPreset(idx));
+    cameraBar.appendChild(btn);
+    buttons.push(btn);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    const num = Number(e.key);
+    if (num >= 1 && num <= CAMERA_PRESETS.length) {
+      goToPreset(num - 1);
+    }
+  });
+
   const gui = new GUI({ title: 'Ramen Street — Điều khiển' });
+  gui.domElement.style.zIndex = '20';
 
-  const envFolder = gui.addFolder('Thời gian & Thời tiết');
+  const envFolder = gui.addFolder('Bầu trời & Thời tiết');
+  envFolder.add(envState, 'isNight').name('Ban đêm (Tắt = Hoàng hôn)');
   envFolder
-    .add(
-      {
-        toggleTime: () => {
-          envState.isNight = !envState.isNight;
-        }
-      },
-      'toggleTime'
-    )
-    .name('Hoàng hôn / Đêm');
-  envFolder.add(envState, 'isRaining').name('Bật / Tắt Mưa');
-  envFolder.add(envState, 'wetness', 0, 1, 0.05).name('Độ ướt mặt đường');
-  envFolder.add(envState, 'windSpeed', 0, 2, 0.05).name('Tốc độ gió');
+    .add(envState, 'nightEffect', {
+      'Pháo hoa (Không mưa)': 'fireworks',
+      'Mưa đêm (Không pháo hoa)': 'rain'
+    })
+    .name('Hiệu ứng ban đêm')
+    .onChange((mode) => applyNightEffect(mode));
 
-  const gfxFolder = gui.addFolder('Ánh sáng & Đồ họa');
-  gfxFolder.add(envState, 'neonEnabled').name('Biển hiệu Neon');
-  gfxFolder.add(envState, 'streetLightEnabled').name('Đèn đường');
-  gfxFolder
-    .add(envState, 'bloomStrength', 0, 1.5, 0.05)
+  if (refs.triggerGrandSalvo) {
+    envFolder
+      .add({ salvo: () => refs.triggerGrandSalvo() }, 'salvo')
+      .name('Bắn loạt pháo hoa');
+  }
+
+  envFolder.add(envState, 'wetness', 0.0, 1.0, 0.01).name('Độ ướt mặt đường');
+  envFolder.add(envState, 'windSpeed', 0.0, 2.0, 0.05).name('Tốc độ gió');
+
+  const lightFolder = gui.addFolder('Ánh sáng & Hậu kỳ');
+  lightFolder.add(envState, 'neonEnabled').name('Đèn quán & Neon');
+  lightFolder.add(envState, 'streetLightEnabled').name('Đèn đường & Light Shaft');
+  lightFolder
+    .add(envState, 'bloomStrength', 0.0, 1.5, 0.02)
     .name('Cường độ Bloom')
     .onChange((val) => {
-      if (bloomPass) bloomPass.strength = val;
+      if (refs.bloomPass) refs.bloomPass.strength = val;
     });
-  gfxFolder
+
+  const viewFolder = gui.addFolder('Camera & Kiểm tra');
+  viewFolder.add(envState, 'autoRotate').name('Tự xoay Camera');
+  viewFolder
     .add(envState, 'wireframe')
-    .name('Chế độ Wireframe')
-    .onChange((val) => {
-      setSceneWireframe(scene, val);
-    });
+    .name('Lưới Wireframe')
+    .onChange((val) => applyWireframe(scene, val));
 
-  const camFolder = gui.addFolder('Camera');
-  camFolder
-    .add(envState, 'autoRotate')
-    .name('Tự động xoay')
-    .onChange((val) => {
-      controls.autoRotate = val;
-      controls.autoRotateSpeed = 0.8;
-    });
+  const presetActions = {};
+  CAMERA_PRESETS.forEach((p, idx) => {
+    presetActions[p.name] = () => goToPreset(idx);
+    viewFolder.add(presetActions, p.name);
+  });
 
-  function updateCamera() {
-    if (camTargetPos && camLookAt) {
-      camera.position.lerp(camTargetPos, 0.06);
-      controls.target.lerp(camLookAt, 0.06);
-      if (camera.position.distanceTo(camTargetPos) < 0.05) {
-        camTargetPos = null;
-        camLookAt = null;
+  envFolder.open();
+  lightFolder.open();
+
+  function update(time, delta) {
+    if (isTransitioning && camera && controls) {
+      const alpha = 1.0 - Math.exp(-delta * 4.8);
+      camera.position.lerp(targetCamPos, alpha);
+      controls.target.lerp(targetLookAt, alpha);
+
+      if (
+        camera.position.distanceTo(targetCamPos) < 0.03 &&
+        controls.target.distanceTo(targetLookAt) < 0.03
+      ) {
+        isTransitioning = false;
       }
     }
   }
 
-  return { gui, moveCameraTo, updateCamera };
+  return { gui, goToPreset, update };
 }
